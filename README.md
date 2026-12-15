@@ -1,43 +1,53 @@
-# THE HUB — Vercel, Supabase Auth, and Stripe
+# THE HUB — Paystack, Vercel, and Supabase
 
-This is a Vercel-ready static site plus serverless API. The page uses Supabase email/password sign-up and sign-in, stores newsletter signups in Supabase, opens a Stripe subscription Checkout session, and checks paid access server-side. It is not live-connected until you finish the dashboard configuration below.
+THE HUB is a Vercel-ready news site with Supabase email sign-up, a membership paywall, and Paystack hosted checkout. Payment card data is entered on Paystack's checkout page; the site never handles card numbers. Subscription plan prices and currency come from the plans configured in Paystack.
 
-## 1. Set up the database
+## 1. Supabase database
 
-In Supabase, open **SQL Editor → New query**. Paste `supabase/schema.sql` and click **Run**. The schema protects membership records so only server-side code can access them.
+Open **SQL Editor → New query** in the Supabase project and run `supabase/schema.sql`. This is safe for the prior Stripe schema: it keeps old Stripe columns but makes them optional and adds Paystack fields. Subscription records remain server-only under row-level security.
 
-## 2. Configure Supabase Auth
+## 2. Paystack account and plans
 
-In Supabase **Authentication → URL Configuration**, add your Vercel site URL to the allowed redirect URLs (for example `https://your-project.vercel.app/**`). Keep email confirmation enabled.
+A parent/guardian should own and complete the Paystack business account, identity checks, bank/payout setup, agreements, and payment settings. Do not put bank details or secret keys in this repository. Start in Paystack test mode.
 
-## 3. Configure Stripe (adult account holder required)
+Create two recurring plans in the Paystack Dashboard: one monthly and one annual. Choose the amount and currency for the account (Nigerian businesses can use eligible NGN or USD plans). Copy each plan code. Paystack subscription billing supports cards in its markets and Nigerian direct debit; ordinary bank transfer/USSD payments may not support recurring automatic billing.
 
-Use Stripe test mode first. Create monthly and annual recurring prices matching €6/month and €49/year. Add a webhook endpoint `https://YOUR-SITE/api/webhook` for `checkout.session.completed`, `customer.subscription.updated`, and `customer.subscription.deleted`. Copy the two price IDs and webhook signing secret.
+To take international cards, the account holder must request/obtain approval for international payments in the Paystack Dashboard. Eligible Nigerian businesses can charge NGN or USD; customer banks handle converting their card currency. Availability, approval, fees, settlement currency, and supported payment methods are controlled by Paystack and the bank/card issuer, so THE HUB cannot promise every country or payment will work. See Paystack's [international payment eligibility](https://support.paystack.com/en/articles/2127682) and [international payments setup](https://support.paystack.com/en/articles/2130690).
 
-The site owner is under 18, so a parent/guardian must own and manage the Stripe account and any payment activity.
+In Paystack Dashboard, add this webhook URL:
 
-## 4. Add Vercel environment variables
+`https://YOUR-SITE.vercel.app/api/webhook`
 
-In Vercel **Project → Settings → Environment Variables**, add these for Preview and Production using Supabase **Project URL**, **publishable/anon key**, and **service_role/secret key**, plus Stripe values:
+Enable subscription and transaction events, especially `charge.success`, `subscription.create`, `subscription.disable`, `subscription.not_renew`, `invoice.payment_failed`, and `invoice.update`. If Paystack provides a separate webhook signing secret, set it as `PAYSTACK_WEBHOOK_SECRET`; otherwise the integration can verify the legacy signature with `PAYSTACK_SECRET_KEY`.
+
+## 3. Vercel environment variables
+
+In **Vercel → Project → Settings → Environment Variables**, add these values for Production (and Preview if desired):
 
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY` (secret; server only)
-- `STRIPE_SECRET_KEY` (secret; server only)
-- `STRIPE_WEBHOOK_SECRET` (secret; server only)
-- `STRIPE_PRICE_MONTHLY`
-- `STRIPE_PRICE_ANNUAL`
-- `SITE_URL` (your full `https://...vercel.app` address)
+- `SUPABASE_SERVICE_ROLE_KEY` — secret; server only
+- `PAYSTACK_SECRET_KEY` — use the test secret while testing; server only
+- `PAYSTACK_WEBHOOK_SECRET` — if shown by Paystack; server only
+- `PAYSTACK_PLAN_MONTHLY` — Paystack monthly plan code
+- `PAYSTACK_PLAN_ANNUAL` — Paystack annual plan code
+- `SITE_URL` — your deployed site origin, e.g. `https://thehubnews.vercel.app`
 
-Never place service role, Stripe secret, or webhook keys in HTML or GitHub. After setting variables, redeploy in Vercel.
+Never put Supabase service role, Paystack secret, or webhook keys in HTML or GitHub. After changing environment variables, redeploy. When ready for real payments, the adult account holder switches to Paystack live mode, creates/copies live plans and keys, configures the live webhook, and adds the live values in Vercel.
 
-## API
+## 4. Deploy
 
-- `GET /api/config`: public Supabase URL and publishable key only.
-- `POST /api/checkout`: requires a Supabase access token and `{ "plan": "monthly" | "annual" }`.
-- `POST /api/webhook`: verifies Stripe signatures and updates subscription records.
-- `GET /api/membership`: server checks the authenticated user's subscription.
+Commit and push the project to the GitHub repository connected to Vercel. Vercel will deploy the latest commit. Run through a test payment first, including a successful checkout and a failed/cancelled attempt.
 
-## Notes
+## API routes
 
-Saved stories and cookie preferences remain in the reader's browser. Newsletter email addresses are stored in Supabase. Add your privacy/contact/terms pages before opening the site to the public.
+- `GET /api/config`: public Supabase browser configuration only.
+- `GET /api/plans`: returns safe plan amount/currency/interval information from configured Paystack plan codes.
+- `POST /api/checkout`: requires a Supabase bearer token and `{ "plan": "monthly" | "annual" }`; initializes Paystack hosted checkout.
+- `GET /api/payment-callback`: verifies the transaction with Paystack before granting membership.
+- `POST /api/webhook`: verifies Paystack's signature and syncs subscription changes.
+- `GET /api/membership`: checks the authenticated user's membership on the server.
+
+## Demo content
+
+The front page's sample stories and newsletter form are demo content. Review and replace them with original reporting and a production newsletter delivery service before announcing the site.

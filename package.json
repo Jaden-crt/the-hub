@@ -1,1 +1,1 @@
-{"name":"the-hub","version":"1.0.0","private":true,"type":"module","engines":{"node":">=20"},"dependencies":{"@supabase/supabase-js":"^2.57.0","stripe":"^18.5.0"}}
+{"name":"the-hub","version":"1.0.0","private":true,"type":"module","engines":{"node":">=20"},"dependencies":{"@supabase/supabase-js":"^2.57.0"}}
